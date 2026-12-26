@@ -1,0 +1,72 @@
+# Salve como: .github/workflows/switch-jogo.yml
+# Gera o game.pck (o jogo, sem nada da ROM) para o motor do Switch.
+name: Switch - gerar jogo
+on: workflow_dispatch
+
+jobs:
+  pck:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: MrJackSpade/SuperMetroidDecomp
+          ref: v2.2.0-unstable.5
+          submodules: recursive
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: |
+            9.0.x
+            10.0.x
+      - name: Adaptar o código
+        run: |
+          python3 - <<'PY'
+          import pathlib, re
+          def edit(path, old, new):
+              p = pathlib.Path(path); s = p.read_text(encoding="utf-8-sig")
+              assert old in s, f"trecho não encontrado em {path}: {old}"
+              p.write_text(s.replace(old, new), encoding="utf-8")
+          for f in ["Game/Engine.csproj", "Shared/Game/Values/Rebirth.Values.Game.csproj",
+                    "Engine/Shared/Core/Engine.Core.csproj", "Engine/Shared/Scripting/Engine.Scripting.csproj"]:
+              edit(f, "net10.0", "net9.0")
+          edit("Engine/Godot/ui/ColourLayers.cs", "_layers.Reverse()", "_layers.AsEnumerable().Reverse()")
+          edit("Engine/Godot/GodotProject.props", "<PublishAot>true</PublishAot>", "<PublishAot>false</PublishAot>")
+          edit("Engine/Godot/GodotProject.props", "<TreatWarningsAsErrors>true</TreatWarningsAsErrors>", "<TreatWarningsAsErrors>false</TreatWarningsAsErrors>")
+          p = pathlib.Path("Game/Engine.csproj"); s = p.read_text(encoding="utf-8")
+          s, n = re.subn(r'\s*<Target Name="WriteModReference".*?</Target>', "", s, flags=re.S); assert n == 1
+          p.write_text(s, encoding="utf-8")
+          p = pathlib.Path("Game/export_presets.cfg"); s = p.read_text(encoding="utf-8")
+          head, tail = s.split('name="Linux ARM64"'); 
+          tail = tail.replace("dotnet/embed_build_outputs=false", "dotnet/embed_build_outputs=true", 1)
+          tail = re.sub(r'custom_template/(debug|release)="[^"]*"', r'custom_template/\1=""', tail, count=2)
+          p.write_text(head + 'name="Linux ARM64"' + tail, encoding="utf-8")
+          print("alterações aplicadas")
+          PY
+      - name: Baixar o editor Godot do projeto
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download engine-4.7.2-editor-8 --repo MrJackSpade/godot \
+            --pattern '*_editor_linux_x86_64.zip' --dir "$RUNNER_TEMP/ed"
+          unzip -q "$RUNNER_TEMP"/ed/*.zip -d "$RUNNER_TEMP/ed"
+          G=$(find "$RUNNER_TEMP/ed" -type f -name 'godot.linuxbsd.editor.x86_64.mono' | head -1)
+          test -n "$G"
+          chmod +x "$G"
+          echo "GODOT=$G" >> "$GITHUB_ENV"
+      - name: Compilar, importar e exportar
+        run: |
+          set -o pipefail
+          mkdir -p out
+          dotnet build Game/Engine.csproj -c Debug 2>&1 | tee out/1-build.log
+          "$GODOT" --headless --path Game --import 2>&1 | tee out/2-import.log
+          "$GODOT" --headless --path Game --export-pack "Linux ARM64" "$PWD/out/game.pck" 2>&1 | tee out/3-export.log
+          test -s out/game.pck
+          if grep -a -q 'mono/publish/arm64/Engine.dll' out/game.pck; then
+            echo "OK: o código C# está dentro do game.pck"
+          else
+            echo "ERRO: o código C# não entrou no game.pck"; exit 1
+          fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: jogo-pck
+          path: out/
