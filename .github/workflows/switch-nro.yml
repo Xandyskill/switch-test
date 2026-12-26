@@ -119,6 +119,13 @@ jobs:
           \targv = game_argv;
           \targc = (int)(sizeof(game_argv) / sizeof(game_argv[0])) - 1;
           """)
+          # No Switch o .NET é o Mono embutido: ignorar as bibliotecas de Linux que vêm no game.pck.
+          edit("modules/mono/mono_gd/gd_mono.cpp",
+               "String find_coreclr() {\n",
+               "String find_coreclr() {\n\treturn String();\n")
+          edit("modules/mono/mono_gd/gd_mono.cpp",
+               "bool load_hostfxr(void *&r_hostfxr_dll_handle) {\n",
+               "bool load_hostfxr(void *&r_hostfxr_dll_handle) {\n\treturn false;\n")
           print("motor ajustado")
           PY
       - name: Compilar
