@@ -86,7 +86,7 @@ jobs:
     container: devkitpro/devkita64:20260219
     steps:
       - name: Instalar ferramentas
-        run: apt-get update && apt-get install -y scons pkg-config unzip curl python3
+        run: apt-get update && apt-get install -y scons pkg-config unzip curl python3 bison flex python3-mako
       - name: Baixar o port e o mono-nx
         run: |
           git clone --depth 1 --branch 4.7.2-unstable-switch https://github.com/LeeCJ1205/Godot-for-Nintendo-Switch.git port
