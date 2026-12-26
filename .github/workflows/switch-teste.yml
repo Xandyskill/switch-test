@@ -1,7 +1,7 @@
 # Salve no seu repositório como: .github/workflows/switch-teste.yml
-# Etapa 1: testa se o jogo compila para .NET 9 e se o Luau compila para o Switch.
-# Ainda NÃO gera o .nro.
-name: Switch - etapa 1
+# Etapa 2: compila o jogo para .NET 9, o Luau para o Switch e o MOTOR do port em .nro.
+# Esse .nro ainda não contém o jogo.
+name: Switch - etapa 2
 on: workflow_dispatch
 
 env:
@@ -27,6 +27,11 @@ jobs:
           grep -rl --include='*.csproj' '<TargetFramework>net10.0' Game Shared Engine/Shared \
             | tee /dev/stderr \
             | xargs sed -i 's|<TargetFramework>net10.0|<TargetFramework>net9.0|'
+      - name: Corrigir Reverse() para .NET 9
+        run: |
+          F=Engine/Godot/ui/ColourLayers.cs
+          sed -i 's/_layers\.Reverse()/_layers.AsEnumerable().Reverse()/' "$F"
+          grep -n '_layers.AsEnumerable().Reverse()' "$F"
       - name: Compilar o jogo (sem AOT)
         run: |
           set -o pipefail
@@ -37,6 +42,11 @@ jobs:
         with:
           name: log-jogo-net9
           path: build-net9.log
+      - uses: actions/upload-artifact@v4
+        with:
+          name: jogo-net9-dlls
+          path: Game/.godot/mono/temp/bin/ExportRelease/
+          include-hidden-files: true
 
   luau-switch:
     runs-on: ubuntu-latest
@@ -70,3 +80,32 @@ jobs:
           path: |
             libengine_luau.a
             luau.log
+
+  motor-nro:
+    runs-on: ubuntu-latest
+    container: devkitpro/devkita64:20260219
+    steps:
+      - name: Instalar ferramentas
+        run: apt-get update && apt-get install -y scons pkg-config unzip curl python3
+      - name: Baixar o port e o mono-nx
+        run: |
+          git clone --depth 1 --branch 4.7.2-unstable-switch https://github.com/LeeCJ1205/Godot-for-Nintendo-Switch.git port
+          git clone --depth 1 --branch rel-3 https://github.com/exelix11/mono-nx.git mono-nx
+          curl -fL -o sdk.zip https://github.com/exelix11/mono-nx/releases/download/rel-3/mono-nx-sdk-linux-x64.zip
+          unzip -q sdk.zip -d mono-nx
+      - name: Compilar o motor
+        shell: bash
+        run: |
+          set -eo pipefail
+          cd port
+          bash drivers/deko3d/uam_generate.sh 2>&1 | tee ../motor.log
+          scons platform=switch target=template_release deko3d=yes \
+            module_mono_enabled=yes mono_nx_root="$GITHUB_WORKSPACE/mono-nx" \
+            -j"$(nproc)" 2>&1 | tee -a ../motor.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: motor-switch
+          path: |
+            port/bin/*.nro
+            motor.log
