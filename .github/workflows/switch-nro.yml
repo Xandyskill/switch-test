@@ -126,6 +126,12 @@ jobs:
           edit("modules/mono/mono_gd/gd_mono.cpp",
                "bool load_hostfxr(void *&r_hostfxr_dll_handle) {\n",
                "bool load_hostfxr(void *&r_hostfxr_dll_handle) {\n\treturn false;\n")
+          # O .NET não entende o prefixo "sdmc:" como início de caminho: usar "/switch/..." (mesmo cartão SD).
+          F = "platform/switch/os_switch.cpp"
+          for a in ['"sdmc:/switch/godot4"', '"sdmc:/switch/godot4/config"', '"sdmc:/switch/godot4/cache"']:
+              edit(F, "return " + a + ";", "return " + a.replace("sdmc:", "") + ";")
+          edit(F, "return executable_path;",
+               'return executable_path.begins_with("sdmc:") ? executable_path.substr(5) : executable_path;')
           print("motor ajustado")
           PY
       - name: Compilar
