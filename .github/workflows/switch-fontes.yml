@@ -1,0 +1,29 @@
+# Salve como: .github/workflows/switch-fontes.yml
+# Só junta os arquivos do port que preciso analisar. Não compila nada.
+name: Switch - juntar fontes
+on: workflow_dispatch
+
+jobs:
+  fontes:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Baixar o port e o mono-nx
+        run: |
+          git clone --depth 1 --branch 4.7.2-unstable-switch https://github.com/LeeCJ1205/Godot-for-Nintendo-Switch.git port
+          git clone --depth 1 --branch rel-3 https://github.com/exelix11/mono-nx.git mono-nx
+      - name: Separar os arquivos
+        run: |
+          tar --exclude=.git --exclude='*.png' --exclude='*.ttf' -czf fontes.tar.gz \
+            port/modules/mono/mono_gd \
+            port/modules/mono/SCsub \
+            port/modules/mono/config.py \
+            port/modules/mono/build_scripts \
+            port/modules/mono/editor/GodotTools/GodotTools/Export \
+            port/platform/switch \
+            port/.github/workflows/switch_builds.yml \
+            mono-nx
+          ls -lh fontes.tar.gz
+      - uses: actions/upload-artifact@v4
+        with:
+          name: fontes-port
+          path: fontes.tar.gz
