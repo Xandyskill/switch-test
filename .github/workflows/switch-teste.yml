@@ -1,0 +1,72 @@
+# Salve no seu repositório como: .github/workflows/switch-teste.yml
+# Etapa 1: testa se o jogo compila para .NET 9 e se o Luau compila para o Switch.
+# Ainda NÃO gera o .nro.
+name: Switch - etapa 1
+on: workflow_dispatch
+
+env:
+  GAME_REPO: MrJackSpade/SuperMetroidDecomp
+  GAME_REF: v2.2.0-unstable.5
+
+jobs:
+  jogo-net9:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: ${{ env.GAME_REPO }}
+          ref: ${{ env.GAME_REF }}
+          submodules: recursive
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: |
+            9.0.x
+            10.0.x
+      - name: Trocar net10.0 por net9.0
+        run: |
+          grep -rl --include='*.csproj' '<TargetFramework>net10.0' Game Shared Engine/Shared \
+            | tee /dev/stderr \
+            | xargs sed -i 's|<TargetFramework>net10.0|<TargetFramework>net9.0|'
+      - name: Compilar o jogo (sem AOT)
+        run: |
+          set -o pipefail
+          dotnet build Game/Engine.csproj -c ExportRelease \
+            -p:PublishAot=false -p:TreatWarningsAsErrors=false 2>&1 | tee build-net9.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: log-jogo-net9
+          path: build-net9.log
+
+  luau-switch:
+    runs-on: ubuntu-latest
+    container: devkitpro/devkita64:20260219
+    steps:
+      - name: Baixar o motor
+        run: |
+          git clone --depth 1 --branch "$GAME_REF" "https://github.com/$GAME_REPO.git" src
+          cd src && git submodule update --init Engine
+      - name: Compilar Luau para aarch64
+        shell: bash
+        run: |
+          set -eo pipefail
+          N="$PWD/src/Engine/Shared/Scripting/native"
+          CXX=/opt/devkitpro/devkitA64/bin/aarch64-none-elf-g++
+          AR=/opt/devkitpro/devkitA64/bin/aarch64-none-elf-ar
+          INC=""
+          for p in Common Ast Bytecode Compiler VM; do INC="$INC -I$N/luau/$p/include"; done
+          mkdir obj
+          for f in "$N/ModBridge.cpp" "$N"/luau/{Common,Ast,Bytecode,Compiler,VM}/src/*.cpp; do
+            echo "$f"
+            "$CXX" -c -O2 -DNDEBUG -D__SWITCH__ -std=gnu++17 -ffp-contract=off \
+              -march=armv8-a+crc+crypto -mtune=cortex-a57 -mtp=soft -fPIE \
+              $INC "$f" -o "obj/$(basename "$f" .cpp).o" 2>&1 | tee -a luau.log
+          done
+          "$AR" rcs libengine_luau.a obj/*.o
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: luau-switch
+          path: |
+            libengine_luau.a
+            luau.log
