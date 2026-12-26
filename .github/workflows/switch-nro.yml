@@ -113,7 +113,7 @@ jobs:
           \t\t(char *)"--rendering-driver", (char *)"opengl3",
           \t\t(char *)"--rendering-method", (char *)"gl_compatibility",
           \t\t(char *)"--verbose",
-          \t\t(char *)"--", (char *)"--assets=/switch/smrebirth/assets",
+          \t\t(char *)"--assets=/switch/smrebirth/assets",
           \t\tnullptr };
           \tgame_argv[0] = argv[0];
           \targv = game_argv;
